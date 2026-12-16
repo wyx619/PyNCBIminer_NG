@@ -7,7 +7,7 @@ A user-friendly graphical interface software for efficient and precise retrieval
 PyNCBIminer-NG is a next-generation bioinformatics desktop application that streamlines the retrieval, filtering, alignment, and concatenation of nucleotide sequences from NCBI GenBank. It provides three major modules:
 
 - **DNA Sequence Module** — Iterative BLAST-based sequence mining, extension refinement, species-level deduplication, TNRS taxonomic name resolution, and multi-marker sequence aggregation
-- **Chloroplast Module** — End-to-end chloroplast genome mining: batch download, quality control, PGA-NG re-annotation, CDS extraction, length filtering, and species-level representative selection
+- **Chloroplast Module** — End-to-end chloroplast genome mining: batch download, quality control, Python PGA re-annotation, CDS extraction, length filtering, and species-level representative selection
 - **Supermatrix Construction Module** — Sequence replacement (merging chloroplast CDS with fragments), multiple sequence alignment (MAFFT), alignment trimming (trimAl), and multi-gene supermatrix concatenation
 
 No programming experience is required.
@@ -34,7 +34,7 @@ No programming experience is required.
 | Entrez Search & Batch Download | Taxon-based NCBI search with date filtering and threaded GenBank download                                                                                                                             |
 | Pre-filtering                  | Remove UNVERIFIED/ambiguous/hybrid genomes; retain top-N per taxon                                                                                                                                    |
 | Quality Control                | Flag genomes with low CDS count or high ambiguity ratio                                                                                                                                               |
-| PGA-NG Re-annotation           | Re-annotate problematic genomes with clade-specific references                                                                                                                                        |
+| Python PGA Re-annotation       | Re-annotate problematic genomes with clade-specific references using the built-in Python PGA engine; runs in a background thread, caps concurrent targets at 3, and prints per-target progress (`Annotated: i/N - accession`) to the Console |
 | Get & Filter CDS               | Extract 80 standard plastid genes and filter by reference length bounds                                                                                                                               |
 | Species-level CDS Selection    | Select one representative genome per species (longest total CDS); optional TNRS name resolution (score ≥ accuracy, `Accepted`/`Synonym` status only, genus-rank exclusion on by default) with batch caching; writes a species table (`selected_sequences.csv`: species, representative accession, missing genes) |
 
@@ -52,7 +52,7 @@ No programming experience is required.
 - Modern Fluent Design (PySide6 + PySide6-Fluent-Widgets)
 - Light / Dark / Auto theme
 - Real-time console logging with level-tagged messages
-- Built-in installer for MAFFT, trimAl, and PGA-NG
+- Built-in installer for MAFFT, trimAl, and BLAST+
 
 
 
@@ -95,7 +95,7 @@ uv run python src/Main_Fluent.py
 1. **Search & Download** — enter taxon names, set date range, download GenBank files
 2. **Pre-filter** — remove low-quality genomes, retain top-N per taxon
 3. **Extract & QC** — flag problematic genomes (low CDS / high ambiguity)
-4. **Reannotate** — run PGA-NG on flagged genomes
+4. **Reannotate** — run Python PGA on flagged genomes
 5. **Get & Filter CDS** — extract plastid genes and filter by reference length
 6. **Species-level Selection** — pick one representative genome per species (with optional TNRS)
 
@@ -145,6 +145,8 @@ parent_directory/
 ```
 output_directory/
 ├── *.gb                  # Downloaded/pre-filtered GenBank files
+├── *.gb.old              # Backups created when a genome is re-annotated
+├── pga_output/           # Re-annotated GenBank records written by the PGA engine
 ├── gb_info.csv           # Quality control report
 ├── length.csv            # Per-accession per-gene CDS lengths
 ├── organism.csv          # Deduplicated species list
@@ -166,7 +168,7 @@ External tools (auto-installable from Settings page):
 
 - MAFFT — multiple sequence alignment
 - trimAl — alignment trimming
-- PGA-NG — chloroplast genome re-annotation
+- BLAST+ (`blast/` folder) — required for the built-in Python PGA engine (`blastn`, `tblastn`, `makeblastdb`)
 
 
 

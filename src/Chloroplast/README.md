@@ -13,7 +13,7 @@ flowchart TD
     A["1. Entrez Search & Download<br/>(download_gb_file.py)"] -->|"*.gb"| B["2. Pre-filtering<br/>(pre_filter_gb_file.py)"]
     B -->|"Retained *.gb"| C["3. Quality Control<br/>(quality_ctrl.py)"]
     C -->|"gb_info.csv"| D{Problematic?}
-    D -->|"Yes"| E["4. PGA-NG Re-annotation<br/>(call_pga.py)"]
+    D -->|"Yes"| E["4. Python PGA Re-annotation<br/>(call_pga.py + pga package)"]
     D -->|"No"| F["5. Get & Filter CDS<br/>(get_cds.py + filter_seq.py)"]
     E -->|".gb.old backup + fixed .gb"| F
     F -->|"length.csv + filtered *.fasta"| G["6. Species-level Selection<br/>(select_seq_by_acc.py)"]
@@ -92,20 +92,32 @@ flowchart TD
 
 ---
 
-### Stage 4: PGA-NG Re-annotation (`call_pga.py`)
+### Stage 4: Python PGA Re-annotation (`call_pga.py`)
 
-**Function**: Re-annotate problematic genomes using PGA-NG with clade-specific reference sets.
+**Function**: Re-annotate problematic genomes with the in-process Python annotation engine (`Chloroplast.pga`) using clade-specific reference sets. Only BLAST+ executables are required as an external dependency; they are resolved from `PATH` first and otherwise from the bundled `blast/` directory.
 
 **Workflow**:
 
 1. Identify pending genomes (skip already-annotated)
-2. Copy pending FASTA to temp folder
-3. Execute PGA-NG with reference genomes (Angiosperms / Gymnosperms / User-defined)
-4. Monitor progress; copy results to `pga_output/`
+2. Copy pending FASTA to a temporary workspace
+3. Call `pga.annotate()` with bundled reference genomes (Angiosperms / Gymnosperms) or a user-defined reference directory
+4. Copy annotated records to `pga_output/`
 5. Merge new FEATURES + ORIGIN into original GenBank files
 6. Backup originals as `.gb.old`
 
-**Key features**: Incremental (skips completed), graceful recovery from interruptions, multi-threaded progress monitoring.
+**Concurrency and responsiveness**:
+
+| Setting                     | Value / Behaviour                                                                                            |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Concurrent targets          | `max(1, min(cpu_count, pending_count, 3))` — capped by `MAX_ANNOTATION_THREADS`                               |
+| BLAST workers per target    | 4 when the CPU has at least 4 logical processors, otherwise 1 (`SINGLE_TARGET_BLAST_WORKERS`)                 |
+| Effective ceiling           | 3 targets × 4 BLAST+ processes = 12 concurrent BLAST+ processes on a 12-core machine                          |
+| BLAST+ process priority     | `BELOW_NORMAL_PRIORITY_CLASS` on Windows so the GUI thread keeps CPU headroom                                 |
+| UI threading                | `BackendController.run_pga` runs the workflow in a daemon thread, keeping the Qt event loop responsive        |
+
+**Progress reporting**: after each target finishes, `Annotated: {completed}/{total} - {accession}` is printed to stdout (plain text, no level tag, no InfoBar). Because the GUI redirects `sys.stdout` to the Console panel, these lines appear there as ordinary output. A final `Annotation completed` line is emitted through the normal logging channel.
+
+**Key features**: Incremental (skips completed), graceful recovery from interruptions, per-target progress output. All biological annotation details live in `src/Chloroplast/pga/`.
 
 ---
 
@@ -174,6 +186,8 @@ flowchart LR
 | `PPA_80_CDS`  | Standard 80 plastid gene name mapping (alternative names → standard names) |
 | `ANG_REF_LEN` | Reference CDS lengths for angiosperm plastid genes                          |
 | `GYM_REF_LEN` | Reference CDS lengths for gymnosperm plastid genes                          |
+| `pga/reference/angiosperms` | Bundled angiosperm reference GenBank used by the PGA engine |
+| `pga/reference/gymnosperms` | Bundled gymnosperm reference GenBank used by the PGA engine |
 
 ---
 
@@ -182,7 +196,8 @@ flowchart LR
 - Python >= 3.12
 - `biopython` — sequence file I/O
 - `pandas` — tabular data processing
-- `PGA-NG` — chloroplast genome re-annotation (external tool, auto-installable)
+- `pga` (built-in Python package) — chloroplast genome re-annotation engine
+- BLAST+ — required external executables (`blastn`, `tblastn`, `makeblastdb`); resolved from `PATH` first, otherwise from the bundled `blast/` directory (installable via the "Install BLAST+" button)
 - TNRS API (`https://tnrsapi.xyz`) — online name resolution (no local dependency)
 
 ---

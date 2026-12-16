@@ -2186,9 +2186,9 @@ class DependenciesInterface(QWidget):
         btn_trim.clicked.connect(main_window.run_install_trimal)
         h_install.addWidget(btn_trim, 1)
 
-        btn_pga = PrimaryPushButton("Install PGA", card_install)
-        btn_pga.clicked.connect(main_window.run_install_pga)
-        h_install.addWidget(btn_pga, 1)
+        btn_blast = PrimaryPushButton("Install BLAST+", card_install)
+        btn_blast.clicked.connect(main_window.run_install_blast)
+        h_install.addWidget(btn_blast, 1)
 
         grp.addSettingCard(card_install)
         layout.addWidget(grp)
@@ -2540,8 +2540,8 @@ class MainWindow(FluentWindow):
     def run_install_trimal(self):
         self.backend.run_install_trimal()
 
-    def run_install_pga(self):
-        self.backend.run_install_pga()
+    def run_install_blast(self):
+        self.backend.run_install_blast()
 
     def change_theme(self, index):
         if index == 0:

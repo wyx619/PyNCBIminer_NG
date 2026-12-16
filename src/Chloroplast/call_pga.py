@@ -1,245 +1,393 @@
+"""Thin orchestration layer for the in-process Python PGA annotation engine.
+
+This module owns only workflow concerns: resume filtering, temporary workspace
+preparation, invoking :func:`Chloroplast.pga.annotate`, copying annotated records
+into ``pga_output`` and merging them back into the original GenBank files with
+``.gb.old`` backups. Biological annotation stays inside the ``pga`` package.
+"""
+
+from __future__ import annotations
+
+import os
+import re
 import shutil
+import sys
 import threading
-import time
+from collections.abc import Callable
 from pathlib import Path
 
-from functional import run_command
+from .pga import AnnotationConfig, annotate
+from .pga.blast import BlastError, BlastPaths
+
+LogEmitter = Callable[[str, str | None], object]
+
+_ANNOTATION_ERRORS = (OSError, ValueError, RuntimeError, KeyError, TypeError)
+
+MAX_ANNOTATION_THREADS = 3
+
+_CLADE_REFERENCE_FOLDERS = {
+    "Angiosperms": "angiosperms",
+    "Gymnosperms": "gymnosperms",
+}
+
+
+def _default_emit_log(message: str, level: str | None = None) -> None:
+    print(message)
+
+
+def _clean_stem(stem: str) -> str:
+    return stem.replace("_reannotated", "")
+
+
+def _package_reference_dir(clade: str) -> Path | None:
+    folder = _CLADE_REFERENCE_FOLDERS.get(clade)
+    if folder is None:
+        return None
+    package_dir = Path(__file__).resolve().parent / "pga"
+    if getattr(sys, "frozen", False):
+        bundle_dir = getattr(sys, "_MEIPASS", None)
+        if isinstance(bundle_dir, str):
+            bundled = Path(bundle_dir) / "Chloroplast" / "pga" / "reference" / folder
+            if bundled.is_dir():
+                return bundled
+        beside_executable = (
+            Path(sys.executable).resolve().parent
+            / "Chloroplast"
+            / "pga"
+            / "reference"
+            / folder
+        )
+        if beside_executable.is_dir():
+            return beside_executable
+    return package_dir / "reference" / folder
+
+
+def _resolve_reference_dir(
+    clade: str, ref_folder: str | None, emit_log: LogEmitter
+) -> Path | None:
+    if clade in _CLADE_REFERENCE_FOLDERS:
+        reference_dir = _package_reference_dir(clade)
+        if reference_dir is None:
+            emit_log(f"Unknown reference clade: {clade}", "ERROR")
+            return None
+    elif clade == "User defined":
+        if not ref_folder:
+            emit_log("Reference genome not found.", "WARNING")
+            return None
+        reference_dir = Path(ref_folder)
+    else:
+        emit_log(f"Unknown reference clade: {clade}", "ERROR")
+        return None
+
+    if not reference_dir.is_dir() or not any(reference_dir.iterdir()):
+        emit_log("Reference genome not found.", "WARNING")
+        return None
+    return reference_dir
+
+
+def _bundled_blast_candidates() -> list[Path]:
+    candidates: list[Path] = []
+    if getattr(sys, "frozen", False):
+        bundle_dir = getattr(sys, "_MEIPASS", None)
+        if isinstance(bundle_dir, str):
+            candidates.append(Path(bundle_dir) / "blast")
+        candidates.append(Path(sys.executable).resolve().parent / "blast")
+    candidates.append(Path(__file__).resolve().parents[2] / "blast")
+    candidates.append(Path.cwd() / "blast")
+    return candidates
+
+
+def _resolve_blast_dir(emit_log: LogEmitter) -> tuple[bool, Path | None]:
+    """Prefer BLAST+ from PATH, otherwise use the bundled ``blast/`` directory.
+
+    Returning ``None`` as the directory tells the engine to resolve executables
+    from the environment PATH.
+    """
+    try:
+        BlastPaths.resolve()
+    except BlastError:
+        pass
+    else:
+        emit_log("Using BLAST+ from system PATH.", "INFO")
+        return True, None
+
+    for candidate in _bundled_blast_candidates():
+        try:
+            BlastPaths.resolve(directory=candidate)
+        except BlastError:
+            continue
+        emit_log(f"Using BLAST+ from {candidate}", "INFO")
+        return True, candidate
+
+    emit_log(
+        "BLAST+ not found in PATH or in the bundled blast directory. "
+        "Install BLAST+ or provide blastn, tblastn and makeblastdb in blast/.",
+        "ERROR",
+    )
+    return False, None
+
+
+def _default_annotation_threads(pending_count: int) -> int:
+    """Cap concurrent targets so BLAST+ leaves CPU headroom for the GUI thread."""
+    cpu_count = max(1, os.cpu_count() or 1)
+    return max(1, min(cpu_count, pending_count, MAX_ANNOTATION_THREADS))
+
+
+def _check_input_folder(in_folder: Path, emit_log: LogEmitter) -> bool:
+    if not in_folder.is_dir() or not any(in_folder.iterdir()):
+        emit_log("Input genome not found.", "WARNING")
+        return False
+    return True
+
+
+def _recover_previous_temp(
+    in_folder: Path, out_folder: Path, emit_log: LogEmitter
+) -> None:
+    temp_folder = in_folder / "pga_temp"
+    if not temp_folder.exists():
+        return
+    temp_out = temp_folder / "output"
+    if temp_out.exists():
+        existing_gb = sorted(
+            temp_out.glob("*.gb"), key=lambda path: path.name.casefold()
+        )
+        if existing_gb:
+            emit_log(
+                f"Found {len(existing_gb)} files from previous run in temp folder",
+                "INFO",
+            )
+            out_folder.mkdir(parents=True, exist_ok=True)
+            recovered_count = 0
+            for source in existing_gb:
+                destination = out_folder / source.name
+                if not destination.exists():
+                    shutil.copy2(source, destination)
+                    recovered_count += 1
+                    emit_log(f"Recovered: {source.name}", "INFO")
+            if recovered_count > 0:
+                emit_log(f"Recovered {recovered_count} files", "INFO")
+    emit_log("Cleaning up previous temp folder...", "INFO")
+    shutil.rmtree(temp_folder, ignore_errors=True)
+
+
+def _get_pending_genomes(
+    in_folder: Path, ori_gb_folder: Path, emit_log: LogEmitter
+) -> tuple[list[Path], set[str], int, int] | None:
+    out_folder = in_folder / "pga_output"
+    annotated_stems: set[str] = set()
+    if out_folder.exists():
+        gb_files = list(out_folder.glob("*.gb"))
+        annotated_stems = {_clean_stem(f.stem) for f in gb_files}
+        if annotated_stems:
+            emit_log(f"Found {len(annotated_stems)} already annotated genomes", "INFO")
+
+    if ori_gb_folder.exists():
+        old_files = {
+            f.name[: -len(".gb.old")] for f in ori_gb_folder.glob("*.gb.old")
+        }
+        if old_files:
+            already_fixed = len(old_files)
+            emit_log(
+                f"Found {already_fixed} already fixed genomes in original folder",
+                "INFO",
+            )
+            annotated_stems |= {_clean_stem(stem) for stem in old_files}
+
+    fasta_files = sorted(
+        (
+            f
+            for f in in_folder.iterdir()
+            if f.is_file() and f.suffix.lower() in {".fasta", ".fa"}
+        ),
+        key=lambda path: path.name.casefold(),
+    )
+    if not fasta_files:
+        emit_log("No FASTA files found in input folder.", "WARNING")
+        return None
+
+    fasta_stems = {_clean_stem(f.stem) for f in fasta_files}
+    pending_stems = fasta_stems - annotated_stems
+    pending_files = [f for f in fasta_files if _clean_stem(f.stem) in pending_stems]
+    return pending_files, pending_stems, len(pending_stems), len(fasta_stems)
+
+
+def _prepare_workspace(
+    in_folder: Path, pending_files: list[Path]
+) -> tuple[Path, Path]:
+    temp_folder = in_folder / "pga_temp"
+    target_folder = temp_folder / "target"
+    output_folder = temp_folder / "output"
+    target_folder.mkdir(parents=True, exist_ok=True)
+    output_folder.mkdir(parents=True, exist_ok=True)
+    for source in pending_files:
+        shutil.copy2(source, target_folder / source.name)
+    return target_folder, output_folder
+
+
+def _copy_outputs(source_folder: Path, out_folder: Path) -> list[Path]:
+    out_folder.mkdir(parents=True, exist_ok=True)
+    copied: list[Path] = []
+    for source in sorted(
+        source_folder.glob("*.gb"), key=lambda path: path.name.casefold()
+    ):
+        destination = out_folder / source.name
+        shutil.copy2(source, destination)
+        copied.append(destination)
+    return copied
+
+
+def _annotation_worker(
+    in_folder: Path,
+    ori_gb_folder: Path,
+    reference_dir: Path,
+    blast_dir: Path | None,
+    pending_files: list[Path],
+    threads: int,
+    emit_log: LogEmitter,
+) -> None:
+    temp_folder = in_folder / "pga_temp"
+    try:
+        target_folder, temp_out = _prepare_workspace(in_folder, pending_files)
+        config = AnnotationConfig(
+            reference_dir=reference_dir,
+            target_dir=target_folder,
+            output_dir=temp_out,
+            blast_dir=blast_dir,
+            threads=threads,
+        )
+        def report_progress(completed: int, total: int, output_stem: str) -> None:
+            print(f"Annotated: {completed}/{total} - {_clean_stem(output_stem)}")
+
+        annotate(config, progress=report_progress)
+        out_folder = in_folder / "pga_output"
+        _copy_outputs(temp_out, out_folder)
+        _fix_annotated_files(ori_gb_folder, out_folder, emit_log)
+        emit_log(
+            f"Annotation completed. {len(pending_files)} genomes reannotated.", "SUCCESS"
+        )
+    except _ANNOTATION_ERRORS as error:
+        emit_log(f"Annotation failed: {error}", "ERROR")
+    finally:
+        shutil.rmtree(temp_folder, ignore_errors=True)
+
+
+def _fix_only_worker(
+    ori_gb_folder: Path, out_folder: Path, emit_log: LogEmitter
+) -> None:
+    try:
+        fixed_count = _fix_annotated_files(ori_gb_folder, out_folder, emit_log)
+        if fixed_count > 0:
+            emit_log(
+                f"Recovered {fixed_count} genome(s) merged into original GenBank files.",
+                "SUCCESS",
+            )
+    except _ANNOTATION_ERRORS as error:
+        emit_log(f"Annotation failed: {error}", "ERROR")
+
+
+def _has_unfixed_outputs(out_folder: Path, ori_gb_folder: Path) -> bool:
+    if not out_folder.exists():
+        return False
+    for annotated_file in out_folder.glob("*.gb"):
+        original_stem = _clean_stem(annotated_file.stem)
+        if not (ori_gb_folder / f"{original_stem}.gb.old").exists():
+            return True
+    return False
+
+
+def _fix_annotated_files(
+    ori_gb_folder: Path, out_folder: Path, emit_log: LogEmitter
+) -> int:
+    annotated_files: list[tuple[Path, str]] = []
+    if out_folder.exists():
+        for annotated_file in sorted(
+            out_folder.glob("*.gb"), key=lambda path: path.name.casefold()
+        ):
+            original_stem = _clean_stem(annotated_file.stem)
+            if (ori_gb_folder / f"{original_stem}.gb.old").exists():
+                continue
+            annotated_files.append((annotated_file, original_stem))
+
+    total = len(annotated_files)
+    if total == 0:
+        emit_log("All genomes already fixed, skipping...", "INFO")
+        return 0
+
+    fixed_count = 0
+    for index, (annotated_file, original_stem) in enumerate(annotated_files, start=1):
+        original_file = ori_gb_folder / f"{original_stem}.gb"
+        if fix_annotated_genbank(original_file, annotated_file, emit_log):
+            fixed_count += 1
+        if index % 100 == 0 or index == total:
+            emit_log(f"Fixed: {index}/{total} - {original_stem}", "INFO")
+    return fixed_count
 
 
 def run_pga(in_folder, ori_gb_folder, clade, ref_folder=None, emit_log=None):
     if emit_log is None:
-        def emit_log(msg, level=None):
-            return print(msg)
+        emit_log = _default_emit_log
 
     in_folder = Path(in_folder)
     ori_gb_folder = Path(ori_gb_folder)
-
-    root_path = Path.cwd()
-    pga_dir = root_path / r"./PGA-NG"
-
-    temp_folder = in_folder / "pga_temp"
-    temp_out = temp_folder / "output"
     out_folder = in_folder / "pga_output"
-
-    if temp_folder.exists():
-        if temp_out.exists():
-            existing_gb = list(temp_out.glob("*.gb"))
-            if existing_gb:
-                emit_log(f"Found {len(existing_gb)} files from previous run in temp folder", "INFO")
-                if not out_folder.exists():
-                    out_folder.mkdir(parents=True, exist_ok=True)
-                recovered_count = 0
-                for f in existing_gb:
-                    dest_file = out_folder / f.name
-                    if not dest_file.exists():
-                        shutil.copy2(f, dest_file)
-                        recovered_count += 1
-                        emit_log(f"Recovered: {f.name}")
-                if recovered_count > 0:
-                    emit_log(f"Recovered {recovered_count} files", "INFO")
-        emit_log("Cleaning up previous temp folder...", "INFO")
-        shutil.rmtree(temp_folder, ignore_errors=True)
-
-    if not _check_pga_installed(pga_dir, emit_log):
-        return
 
     if not _check_input_folder(in_folder, emit_log):
         return
+    if not ori_gb_folder.is_dir():
+        emit_log(f"Original GenBank folder does not exist: {ori_gb_folder}", "ERROR")
+        return
+
+    _recover_previous_temp(in_folder, out_folder, emit_log)
 
     pending_info = _get_pending_genomes(in_folder, ori_gb_folder, emit_log)
     if pending_info is None:
         return
 
-    fasta_files, pending_stems, num_pending, num_total = pending_info
-
+    pending_files, _pending_stems, num_pending, num_total = pending_info
     if num_pending == 0:
         emit_log("All genomes have been annotated. Skipping annotation...", "SUCCESS")
+        if _has_unfixed_outputs(out_folder, ori_gb_folder):
+            thread = threading.Thread(
+                target=_fix_only_worker,
+                args=(ori_gb_folder, out_folder, emit_log),
+                daemon=True,
+            )
+            thread.start()
         return
 
     emit_log(
         f"{num_pending}/{num_total} genomes will be reannotated using {clade} reference genomes",
         "INFO",
     )
-
-    ref_folder = _get_ref_folder(pga_dir, clade, ref_folder, emit_log)
-    if ref_folder is None:
+    reference_dir = _resolve_reference_dir(clade, ref_folder, emit_log)
+    if reference_dir is None:
+        return
+    blast_ok, blast_dir = _resolve_blast_dir(emit_log)
+    if not blast_ok:
         return
 
-    pga_main = Path(pga_dir / "PGA-NG.exe")
-    out_folder = in_folder / "pga_output"
-    out_folder.mkdir(exist_ok=True)
+    threads = _default_annotation_threads(len(pending_files))
+    emit_log(f"Using {threads} annotation thread(s).", "INFO")
 
-    temp_out = _prepare_temp_folders(in_folder, fasta_files, pending_stems, emit_log)
-    pga_command = f"{pga_main} -r {ref_folder} -t {temp_folder} -o {temp_out}"
-
-    done_flag = [False]
-
-    def monitor_thread():
-        processed_stems = set()
-        while not done_flag[0]:
-            current_gb_files = list(temp_out.glob("*.gb"))
-            current_stems = {f.stem.replace("_reannotated", "") for f in current_gb_files}
-            completed_stems = current_stems & pending_stems
-            new_stems = completed_stems - processed_stems
-            if new_stems:
-                for stem in new_stems:
-                    emit_log(
-                        f"Fixed: {len(completed_stems)}/{num_pending} - {stem}",
-                        "INFO",
-                    )
-                processed_stems = completed_stems
-            time.sleep(3)
-        final_gb = list(temp_out.glob("*.gb"))
-        final_stems = {f.stem.replace("_reannotated", "") for f in final_gb}
-        completed_stems = final_stems & pending_stems
-        for stem in completed_stems:
-            if stem not in processed_stems:
-                emit_log(
-                    f"Progressed: {len(completed_stems)}/{num_pending} - {stem}",
-                    "SUCCESS",
-                )
-
-    def run_pga_thread():
-        result = run_command(pga_command)
-        done_flag[0] = True
-
-        if result.returncode != 0:
-            emit_log(f"Annotation failed with code {result.returncode}", "ERROR")
-            shutil.rmtree(temp_folder, ignore_errors=True)
-            return
-
-        for f in temp_folder.glob("*.njs"):
-            f.unlink(missing_ok=True)
-
-        for f in temp_out.glob("*.gb"):
-            shutil.copy2(f, out_folder / f.name)
-
-        if not Path(ori_gb_folder).exists():
-            emit_log(f"Original GenBank folder does not exist: {ori_gb_folder}", "ERROR")
-            shutil.rmtree(temp_folder, ignore_errors=True)
-            return
-
-        _fix_annotated_files(ori_gb_folder, out_folder, temp_folder, num_pending, emit_log)
-
-    thread1 = threading.Thread(target=monitor_thread)
-    thread1.daemon = True
-    thread1.start()
-
-    thread2 = threading.Thread(target=run_pga_thread)
-    thread2.daemon = True
-    thread2.start()
-
-
-def _check_pga_installed(pga_dir, emit_log):
-    if not pga_dir.exists():
-        emit_log(
-            "PGA not found. Please go to Settings page to install PGA first.", "ERROR"
-        )
-        return False
-    return True
-
-
-def _check_input_folder(in_folder, emit_log):
-    if not in_folder.exists() or not any(in_folder.iterdir()):
-        emit_log("Input genome not found.", "WARNING")
-        return False
-    return True
-
-
-def _get_pending_genomes(in_folder, ori_gb_folder, emit_log):
-    out_folder = in_folder / "pga_output"
-    annotated_stems = set()
-    if out_folder.exists():
-        gb_files = list(out_folder.glob("*.gb"))
-        annotated_stems = {f.stem.replace("_reannotated", "") for f in gb_files}
-        if annotated_stems:
-            emit_log(f"Found {len(annotated_stems)} already annotated genomes", "INFO")
-
-    if ori_gb_folder.exists():
-        old_files = {f.stem for f in ori_gb_folder.glob("*.gb.old")}
-        if old_files:
-            already_fixed = len(old_files)
-            emit_log(f"Found {already_fixed} already fixed genomes in original folder", "INFO")
-            annotated_stems = annotated_stems | old_files
-
-    fasta_files = [
-        f for f in in_folder.iterdir() if f.suffix.lower() in {".fasta", ".fa"}
-    ]
-    if not fasta_files:
-        emit_log("No FASTA files found in input folder.", "WARNING")
-        return None
-
-    fasta_stems_raw = {f.stem for f in fasta_files}
-    fasta_stems = {s.replace("_reannotated", "") for s in fasta_stems_raw}
-    annotated_stems_clean = {s.replace("_reannotated", "") for s in annotated_stems}
-    pending_stems = fasta_stems - annotated_stems_clean
-    pending_files = [f for f in fasta_files if f.stem.replace("_reannotated", "") in pending_stems]
-
-    return pending_files, pending_stems, len(pending_stems), len(fasta_stems)
-
-
-def _get_ref_folder(pga_dir, clade, ref_folder, emit_log):
-    if clade == "Angiosperms":
-        ref_folder = Path(pga_dir / "Reference" / "Angiosperms")
-    elif clade == "Gymnosperms":
-        ref_folder = Path(pga_dir / "Reference" / "Gymnosperms")
-    elif clade == "User defined":
-        ref_folder = Path(ref_folder)
-
-    if not ref_folder.exists() or not any(ref_folder.iterdir()):
-        emit_log("Reference genome not found.", "WARNING")
-        return None
-    return ref_folder
-
-
-def _prepare_temp_folders(in_folder, fasta_files, pending_stems, emit_log):
-    temp_folder = in_folder / "pga_temp"
-    temp_out = temp_folder / "output"
-    temp_folder.mkdir(exist_ok=True)
-
-    pending_files = [f for f in fasta_files if f.stem.replace("_reannotated", "") in pending_stems]
-    for f in pending_files:
-        shutil.copy2(f, temp_folder / f.name)
-    temp_out.mkdir(exist_ok=True)
-
-    return temp_out
-
-
-def _fix_annotated_files(ori_gb_folder, out_folder, temp_folder, num_pending, emit_log):
-    def fix_worker():
-        annotated_files = list(out_folder.glob("*_reannotated.gb"))
-
-        fixed_stems = {f.stem for f in ori_gb_folder.glob("*.gb.old")}
-        annotated_files = [f for f in annotated_files if f.stem.replace("_reannotated", "") not in fixed_stems]
-
-        total = len(annotated_files)
-        if total == 0:
-            emit_log("All genomes already fixed, skipping...", "INFO")
-            shutil.rmtree(temp_folder, ignore_errors=True)
-            emit_log(f"Annotation completed. {num_pending} genomes reannotated.", "SUCCESS")
-            return
-
-        for i, annotated_file in enumerate(annotated_files):
-            original_file = ori_gb_folder / annotated_file.name.replace("_reannotated", "")
-            fix_annotated_genbank(original_file, annotated_file, emit_log)
-            if (i + 1) % 100 == 0 or (i + 1) == total:
-                emit_log(f"Fixed: {i+1}/{total} - {original_file.name.replace(".gb", "")}", "INFO")
-
-        shutil.rmtree(temp_folder, ignore_errors=True)
-        emit_log(f"Annotation completed. {num_pending} genomes reannotated.", "SUCCESS")
-
-    fix_thread = threading.Thread(target=fix_worker)
-    fix_thread.daemon = True
-    fix_thread.start()
+    thread = threading.Thread(
+        target=_annotation_worker,
+        args=(
+            in_folder,
+            ori_gb_folder,
+            reference_dir,
+            blast_dir,
+            pending_files,
+            threads,
+            emit_log,
+        ),
+        daemon=True,
+    )
+    thread.start()
 
 
 def fix_annotated_genbank(original_file, annotated_file, emit_log=None):
-    import re
-    from pathlib import Path
-
     if emit_log is None:
-        def emit_log(msg, level=None):
-            return print(msg)
+        emit_log = _default_emit_log
 
     original_file = Path(original_file)
     annotated_file = Path(annotated_file)
@@ -260,7 +408,7 @@ def fix_annotated_genbank(original_file, annotated_file, emit_log=None):
         original_parts = original_first.split()
         annotated_parts = annotated_first.split()
 
-        spaces = re.findall(r'[ \t]+', original_first)
+        spaces = re.findall(r"[ \t]+", original_first)
 
         new_parts = [
             original_parts[0],
@@ -276,9 +424,9 @@ def fix_annotated_genbank(original_file, annotated_file, emit_log=None):
         new_first_line = new_parts[0]
         for i, space in enumerate(spaces):
             if i == 5:
-                if new_parts[i] == 'circular' and original_parts[i] == 'linear':
+                if new_parts[i] == "circular" and original_parts[i] == "linear":
                     space = space[:-2] if len(space) >= 2 else space
-                elif new_parts[i] == 'linear' and original_parts[i] == 'circular':
+                elif new_parts[i] == "linear" and original_parts[i] == "circular":
                     space = space + "  "
             new_first_line += space + new_parts[i + 1]
 
@@ -287,19 +435,28 @@ def fix_annotated_genbank(original_file, annotated_file, emit_log=None):
             if line.startswith("FEATURES"):
                 features_index = i
                 break
+        if features_index is None:
+            raise ValueError("Original GenBank file has no FEATURES section")
 
         new_lines = [new_first_line + "\n"]
         new_lines.extend(original_lines[1:features_index])
         new_lines.extend(annotated_lines[1:])
 
-        old_file = original_file.with_suffix(".gb.old")
-        original_file.rename(old_file)
+        old_file = original_file.with_name(f"{original_file.name}.old")
+        temp_file = original_file.with_name(f"{original_file.name}.tmp")
+        try:
+            with open(temp_file, "w", encoding="utf-8") as f:
+                f.writelines(new_lines)
+            original_file.replace(old_file)
+            temp_file.replace(original_file)
+        except OSError:
+            if not original_file.exists() and old_file.exists():
+                old_file.replace(original_file)
+            raise
+        finally:
+            temp_file.unlink(missing_ok=True)
 
-        with open(original_file, "w", encoding="utf-8") as f:
-            f.writelines(new_lines)
-
-        #emit_log(f"Fixed: {original_file.name} (backed up to {old_file.name})", "INFO")
         return True
-    except (OSError, IndexError, ValueError) as e:
-        emit_log(f"Error processing {annotated_file.name}: {e!s}", "WARNING")
+    except (OSError, IndexError, ValueError) as error:
+        emit_log(f"Error processing {annotated_file.name}: {error!s}", "WARNING")
         return False

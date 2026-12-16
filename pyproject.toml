@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "PyNCBIminer-NG"
-version = "3.1.7"
+version = "3.2.0"
 description = "A user-friendly graphical interface software for efficient and precise retrieval of GenBank data"
 authors = [
     { name = "Ruijing Cheng" },{ name = "Yuxuan Wang" }
@@ -56,7 +56,7 @@ default=true
 target-version = "py312"
 line-length = 120
 src = ["src"]
-extend-exclude = ["build", "dist", "installer_output", "PGA-NG", "mafft", "trimal", ".venv"]
+extend-exclude = ["build", "dist", "installer_output", "blast", "mafft", "trimal", ".venv"]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I", "BLE", "RUF"]
@@ -68,7 +68,7 @@ python-version = "3.12"
 
 [tool.ty.src]
 include = ["src"]
-exclude = ["build", "dist", "installer_output", "PGA-NG", "mafft", "trimal", ".venv"]
+exclude = ["build", "dist", "installer_output", "blast", "mafft", "trimal", ".venv"]
 
 [tool.ty.terminal]
 output-format = "full"

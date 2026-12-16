@@ -11,11 +11,19 @@ warnings.filterwarnings('ignore', message='.*Matplotlib not present.*')
 a = Analysis(
     [str(project_root / "src" / "Main_Fluent.py")],
     pathex=[str(project_root), str(project_root / "src")],
-    binaries=[],
+    binaries=[
+        (str(project_root / "blast" / "blastn.exe"), "blast"),
+        (str(project_root / "blast" / "tblastn.exe"), "blast"),
+        (str(project_root / "blast" / "makeblastdb.exe"), "blast"),
+    ],
     datas=[
         (str(project_root / "src" / "icons"), "icons"),
         (str(project_root / "src" / "blast_parameters"), "blast_parameters"),
         (str(project_root / "src" / "initial_queries"), "initial_queries"),
+        (
+            str(project_root / "src" / "Chloroplast" / "pga" / "reference"),
+            "Chloroplast/pga/reference",
+        ),
     ],
     hiddenimports=[
         # PySide6
@@ -68,6 +76,22 @@ a = Analysis(
         'Chloroplast.pre_filter_gb_file',
         'Chloroplast.quality_ctrl',
         'Chloroplast.select_seq_by_acc',
+        'Chloroplast.pga',
+        'Chloroplast.pga.annotation',
+        'Chloroplast.pga.blast',
+        'Chloroplast.pga.coding',
+        'Chloroplast.pga.compare',
+        'Chloroplast.pga.config',
+        'Chloroplast.pga.hits',
+        'Chloroplast.pga.ir',
+        'Chloroplast.pga.models',
+        'Chloroplast.pga.output',
+        'Chloroplast.pga.pga_io',
+        'Chloroplast.pga.pipeline',
+        'Chloroplast.pga.products',
+        'Chloroplast.pga.reconstruct',
+        'Chloroplast.pga.reference',
+        'Chloroplast.pga.writer',
     ],
     hookspath=[],
     hooksconfig={},

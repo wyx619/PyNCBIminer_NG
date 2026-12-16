@@ -27,9 +27,15 @@ class BackendController(QObject):
         self.stop_flag = threading.Event()
 
     def run_pga(self, in_folder, ori_gb_folder, clade, ref_folder=None):
-        from Chloroplast.call_pga import run_pga as call_pga
+        def run():
+            from Chloroplast.call_pga import run_pga as call_pga
 
-        call_pga(in_folder, ori_gb_folder, clade, ref_folder, emit_log=self.emit_log)
+            call_pga(
+                in_folder, ori_gb_folder, clade, ref_folder, emit_log=self.emit_log
+            )
+
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
 
     def emit_log(self, message, level="INFO"):
         self.log_signal.emit(f"[{level}] {message}\n")
@@ -1080,13 +1086,13 @@ class BackendController(QObject):
         thread.daemon = True
         thread.start()
 
-    def run_install_pga(self):
-        from install_dependencies import install_pga
+    def run_install_blast(self):
+        from install_dependencies import install_blast
 
-        self.emit_log("Installing PGA...")
+        self.emit_log("Installing BLAST+...")
 
         def install_thread():
-            install_pga(log_callback=lambda msg: self.emit_log(msg, "INFO"))
+            install_blast(log_callback=lambda msg: self.emit_log(msg, "INFO"))
 
         thread = threading.Thread(target=install_thread)
         thread.daemon = True
