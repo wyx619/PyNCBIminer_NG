@@ -455,6 +455,28 @@ class _MissingExon:
     nucleotide_sequence: Seq
 
 
+_CODON_TRANSLATION_CACHE: dict[str, str] = {}
+
+
+def _translate_codon(codon: str) -> str:
+    """Translate one codon once and reuse the result.
+
+    Building a ``Seq`` per codon costs a few microseconds; a chloroplast
+    genome needs hundreds of thousands of them.  Only a small number of
+    distinct codons exist, so caching keeps the translation identical while
+    removing that per-codon overhead.
+    """
+    cached = _CODON_TRANSLATION_CACHE.get(codon)
+    if cached is not None:
+        return cached
+    try:
+        amino_acid = str(Seq(codon).translate(table=11))
+    except ValueError:
+        amino_acid = "X"
+    _CODON_TRANSLATION_CACHE[codon] = amino_acid
+    return amino_acid
+
+
 def _legacy_translate(sequence: str, *, start: int = 0, stop: int | None = None) -> str:
     """Translate using PGA's incomplete-codon convention.
 
@@ -470,10 +492,7 @@ def _legacy_translate(sequence: str, *, start: int = 0, stop: int | None = None)
         if len(codon) != 3:
             amino_acids.append("X")
             continue
-        try:
-            amino_acids.append(str(Seq(codon).translate(table=11)))
-        except ValueError:
-            amino_acids.append("X")
+        amino_acids.append(_translate_codon(codon))
     return "".join(amino_acids)
 
 
