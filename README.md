@@ -12,7 +12,6 @@ PyNCBIminer-NG is a next-generation bioinformatics desktop application that stre
 
 No programming experience is required.
 
-***
 
 ## Key Features
 
@@ -55,7 +54,7 @@ No programming experience is required.
 - Real-time console logging with level-tagged messages
 - Built-in installer for MAFFT, trimAl, and PGA-NG
 
-***
+
 
 ## Installation
 
@@ -79,7 +78,7 @@ uv sync
 uv run python src/Main_Fluent.py
 ```
 
-***
+
 
 ## Quick Start
 
@@ -100,7 +99,7 @@ uv run python src/Main_Fluent.py
 5. **Get & Filter CDS** — extract plastid genes and filter by reference length
 6. **Species-level Selection** — pick one representative genome per species (with optional TNRS)
 
-***
+
 
 ## Supported DNAseqs Gene Markers
 
@@ -110,7 +109,7 @@ uv run python src/Main_Fluent.py
 | Chloroplast | rbcL, matK, ndhF, ndhD, ndhI, ndhJ-ndhK-ndhC, psbA-trnH, trnL-trnF, rpoB, rpoC1, atpB |
 | Custom      | User-defined regions                                                                  |
 
-***
+
 
 ## Output Structure
 
@@ -154,7 +153,7 @@ output_directory/
 └── tnrs_cache/           # TNRS batch cache (if name resolution enabled)
 ```
 
-***
+
 
 ## Dependencies
 
@@ -169,14 +168,16 @@ External tools (auto-installable from Settings page):
 - trimAl — alignment trimming
 - PGA-NG — chloroplast genome re-annotation
 
-***
+
 
 ## License
 
 MIT License
 
-***
+
 
 ## Authors
 
-Yuxuan Wang, Ruijing Cheng,Xiaoting Xu
+- Yuxuan Wang: wyx1743@gmail.com; https://orcid.org/0009-0003-7817-748X
+- Ruijing Cheng
+- Xiaoting Xu: xiaotingxu@scu.edu.cn; https://orcid.org/0000-0001-8126-614X
