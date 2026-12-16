@@ -5,8 +5,9 @@ import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
+
 import numpy as np
-from Bio import SeqIO, SeqRecord, AlignIO
+from Bio import AlignIO, SeqIO, SeqRecord
 
 from format_wizard import check_outpath_validity, create_folder, get_file_handles
 
@@ -187,6 +188,8 @@ def trim_start_end_optimized(boundaries_threshold=0.025, in_path=None):
     - boundaries_threshold: gap比例阈值，默认0.025
     - in_path: 输入文件夹路径，处理后会原地替换原文件
     """
+    if in_path is None:
+        raise ValueError("in_path is required for boundary trimming")
     in_path_obj = Path(in_path)
     
     if in_path_obj.is_file():
@@ -231,7 +234,7 @@ def trim_start_end_optimized(boundaries_threshold=0.025, in_path=None):
         
             #print(f"  Completed in {elapsed:.2f}s")
             
-        except Exception as e:
+        except (OSError, IndexError, ValueError) as e:
             print(f"  Error processing {fasta_file.name}: {e}")
             continue
     

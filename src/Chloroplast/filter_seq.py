@@ -1,13 +1,12 @@
-from pathlib import Path
-import pandas as pd
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
-
 from datetime import datetime
+from pathlib import Path
+
+import pandas as pd
 from Bio import SeqIO
 
 from Chloroplast.PPA_80_CDS import ANG_REF_LEN, GYM_REF_LEN
-
 
 _ref_len_dict = None
 _lower_bound = None
@@ -58,8 +57,11 @@ def process_file(args):
         seq_dict = create_seq_dict(Path(in_path) / file)
         seq_df = create_length_df(seq_dict)
 
-        if gene in _ref_len_dict:
-            ref_len = _ref_len_dict[gene]
+        ref_len_dict = _ref_len_dict
+        if ref_len_dict is None:
+            return file, None, "reference length dictionary is not initialized"
+        if gene in ref_len_dict:
+            ref_len = ref_len_dict[gene]
             filtered = filter_sequences(seq_df, seq_dict, ref_len)
         else:
             filtered = []
@@ -81,7 +83,7 @@ def process_file(args):
             },
             None,
         )
-    except Exception as e:
+    except (OSError, ValueError, KeyError, IndexError) as e:
         return file, None, str(e)
 
 

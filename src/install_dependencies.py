@@ -4,8 +4,8 @@
 # @File:install_dependencies.py
 # @Software:PyCharm
 
-from pathlib import Path
 import zipfile
+from pathlib import Path
 from urllib.request import urlretrieve
 
 
@@ -46,7 +46,7 @@ def install_mafft(log_callback=None):
         mafft_dir.mkdir(exist_ok=True)
     file_path = mafft_dir / r"mafft-7.526-win64-signed.zip"
     log("Downloading MAFFT...")
-    file_path, _ = urlretrieve(mafft_url, file_path, schedule)
+    file_path = Path(urlretrieve(mafft_url, file_path, schedule)[0])
     log("Extracting files...")
     with zipfile.ZipFile(file_path, "r") as zip:
         zip.extractall(mafft_dir)
@@ -77,7 +77,7 @@ def install_trimal(log_callback=None):
         trimal_dir.mkdir(exist_ok=True)
     file_path = trimal_dir / r"trimAl_Windows_x86-64.zip"
     log("Downloading trimAl...")
-    file_path, _ = urlretrieve(trimal_url, file_path, schedule)
+    file_path = Path(urlretrieve(trimal_url, file_path, schedule)[0])
 
     log("Extracting files...")
     with zipfile.ZipFile(file_path, "r") as zip:
@@ -108,7 +108,7 @@ def install_pga(pga_url=r"https://gh-proxy.org/https://github.com/wyx619/PGA-NG/
         pga_dir.mkdir(exist_ok=True)
     file_path = pga_dir / r"PGA-NG.zip"
     log("Downloading PGA-NG...")
-    file_path, _ = urlretrieve(pga_url, file_path, schedule)
+    file_path = Path(urlretrieve(pga_url, file_path, schedule)[0])
 
     log("Extracting files...")
     with zipfile.ZipFile(file_path, "r") as zip:

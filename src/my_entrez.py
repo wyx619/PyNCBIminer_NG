@@ -3,7 +3,7 @@ import ssl
 
 from Bio import Entrez
 
-ssl._create_default_https_context = ssl._create_unverified_context
+setattr(ssl, "_create_default_https_context", ssl._create_unverified_context)
 
 
 def format_entrez_query(organisms, entrez_qualifier="", date_from="", date_to=""):
@@ -90,6 +90,10 @@ def entrez_summary(
     gives the user a summary of the widely used markers for their focal taxa
     :return:
     """
+    if emit_log is None:
+        def emit_log(msg, level=None):
+            return print(msg)
+
     if len(entrez_email) == 0:
         emit_log("Warning: email address is not specified.", "WARNING")
         emit_log(

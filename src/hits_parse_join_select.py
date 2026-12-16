@@ -299,7 +299,7 @@ def hits_parse_join_select_main(wd, max_len):
                 )  # save results as HitTable and delete xml files
                 time1 = datetime.now()
                 print("Running time: %s Seconds" % (time1 - time0))
-            except Exception as result:
+            except (OSError, ValueError, KeyError, IndexError, re.error) as result:
                 print(result)
     # join hits with the same accession in each query
     file_list = [f.name for f in Path(wd).iterdir()]
@@ -332,7 +332,7 @@ def hits_parse_join_select_main(wd, max_len):
             )
             time1 = datetime.now()
             print("Running time: %s Seconds" % (time1 - time0))
-        except Exception as result:
+        except (OSError, ValueError, KeyError, IndexError) as result:
             print(result)
     # select the highest bit-score hits from multiple queries
     file_list = [f.name for f in Path(wd).iterdir()]

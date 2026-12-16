@@ -6,7 +6,7 @@ from pathlib import Path
 import pandas as pd
 from Bio import SeqIO
 
-_selected_table = None
+_selected_table: pd.DataFrame | None = None
 
 
 def init_worker(selected_table):
@@ -28,6 +28,8 @@ def process_file(file, in_path, out_path):
         key_function=lambda record: record.description.split("|")[0].split(".")[0],
     )
 
+    if _selected_table is None:
+        return file, None, "selected table is not initialized"
     selected_table = _selected_table.set_index("filename")
 
     records = []
@@ -52,7 +54,10 @@ def process_file(file, in_path, out_path):
 
 
 def select_seq_by_acc(
-    in_path: str, out_path: str, selected_table: pd.DataFrame, num_processes: int = 3
+    in_path: str | Path,
+    out_path: str | Path,
+    selected_table: pd.DataFrame,
+    num_processes: int = 3,
 ):
     """使用多进程处理文件"""
     selected_table = selected_table.set_index("filename")
@@ -151,8 +156,7 @@ def make_tab(
     df1["length"] = df[cds_cols].sum(axis=1)
 
     df_organism_all = df1[["organism"]].drop_duplicates().copy()
-    df_organism_all.index = range(1, len(df_organism_all) + 1)
-    df_organism_all.index.name = "ID"
+    df_organism_all.index = pd.RangeIndex(1, len(df_organism_all) + 1, name="ID")
     df_organism_all.to_csv(Path(in_path) / "organism.csv", index=True)
 
     if enable_tnrs:
@@ -163,7 +167,7 @@ def make_tab(
 
         tnrs_result = TNRS_cached(
             taxonomic_names=names,
-            sources=tnrs_sources,
+            sources=tnrs_sources or "wcvp,wfo",
             accuracy=tnrs_accuracy,
             cache_dir=cache_dir,
             emit_log=emit_log,

@@ -2,6 +2,7 @@
 import re
 import sys
 from pathlib import Path
+from typing import ClassVar
 
 from PySide6.QtCore import (
     QDate,
@@ -60,10 +61,7 @@ from main_utils import BackendController
 
 
 def get_resource_path(relative_path):
-    try:
-        base_path = sys._MEIPASS
-    except AttributeError:
-        base_path = str(Path(__file__).parent)
+    base_path = getattr(sys, "_MEIPASS", str(Path(__file__).parent))
     return str(Path(base_path) / relative_path)
 
 
@@ -87,7 +85,7 @@ class EmittingStr(QObject):
 class LogWidget(CardWidget):
     """Console output panel with level coloring and search highlighting."""
 
-    LEVEL_COLORS = {
+    LEVEL_COLORS: ClassVar[dict[str, str]] = {
         "INFO": "#42A5F5",      # blue
         "WARNING": "#FFA726",   # orange
         "ERROR": "#EF5350",     # red
@@ -150,7 +148,7 @@ class LogWidget(CardWidget):
 
     def append_text(self, text):
         cursor = self.textEdit.textCursor()
-        cursor.movePosition(QTextCursor.End)
+        cursor.movePosition(QTextCursor.MoveOperation.End)
         self._insert_colored(cursor, text)
         self.textEdit.setTextCursor(cursor)
         self.textEdit.ensureCursorVisible()
@@ -231,8 +229,13 @@ class RetrievalInterface(QWidget):
         self.stackedWidget.setCurrentWidget(self.page_retrieval)
         self.pivot.setCurrentItem("retrieval")
         self.pivot.currentItemChanged.connect(
-            lambda k: self.stackedWidget.setCurrentWidget(self.findChild(QWidget, k))
+            lambda k: self._switch_page(k)
         )
+
+    def _switch_page(self, key):
+        page = self.findChild(QWidget, key)
+        if page is not None:
+            self.stackedWidget.setCurrentWidget(page)
 
     def addSubInterface(self, widget: QWidget, objectName, text):
         widget.setObjectName(objectName)
@@ -740,8 +743,13 @@ class ConstructionInterface(QWidget):
         self.stackedWidget.setCurrentWidget(self.page_align)
         self.pivot.setCurrentItem("align")
         self.pivot.currentItemChanged.connect(
-            lambda k: self.stackedWidget.setCurrentWidget(self.findChild(QWidget, k))
+            lambda k: self._switch_page(k)
         )
+
+    def _switch_page(self, key):
+        page = self.findChild(QWidget, key)
+        if page is not None:
+            self.stackedWidget.setCurrentWidget(page)
 
     def addSubInterface(self, widget: QWidget, objectName, text):
         widget.setObjectName(objectName)
@@ -1163,7 +1171,9 @@ class ChloroplastMinerInterface(QWidget):
         self.pivot.currentItemChanged.connect(self.on_chloroplast_page_changed)
 
     def on_chloroplast_page_changed(self, key):
-        self.stackedWidget.setCurrentWidget(self.findChild(QWidget, key))
+        page = self.findChild(QWidget, key)
+        if page is not None:
+            self.stackedWidget.setCurrentWidget(page)
         if key == "extract":
             self.update_qc_input_default()
 
@@ -1855,15 +1865,15 @@ class ChloroplastMinerInterface(QWidget):
             )
             return
 
-        date_from_obj = self.chloro_date_from.date
-        date_to_obj = self.chloro_date_to.date
+        date_from_obj = self.chloro_date_from.getDate()
+        date_to_obj = self.chloro_date_to.getDate()
 
         has_from = not self.chloro_date_from_cleared and date_from_obj.isValid()
         has_to = not self.chloro_date_to_cleared and date_to_obj.isValid()
 
         if has_from and not has_to:
             self.chloro_date_to.setDate(QDate.currentDate())
-            date_to_obj = self.chloro_date_to.date
+            date_to_obj = self.chloro_date_to.getDate()
             has_to = date_to_obj.isValid()
             self.main_window.backend.emit_log(
                 "Date To not set, automatically set to today", "INFO"
@@ -2209,7 +2219,7 @@ class DependenciesInterface(QWidget):
         color_layout.setContentsMargins(0, 0, 0, 0)
         color_layout.addWidget(BodyLabel("Color:"))
         self.color_picker = ColorPickerButton(
-            parent=card_theme, title="Color", color="#9fbfff"
+            parent=card_theme, title="Color", color=QColor("#9fbfff")
         )
         self.color_picker.colorChanged.connect(lambda c: setThemeColor(c, save=True))
         color_layout.addWidget(self.color_picker)

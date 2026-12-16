@@ -31,7 +31,7 @@ def _check_internet(timeout: float = 5.0) -> bool:
         socket.setdefaulttimeout(timeout)
         urllib.request.urlopen("https://tnrsapi.xyz", timeout=timeout)
         return True
-    except Exception:
+    except (OSError, ValueError):
         return False
     finally:
         socket.setdefaulttimeout(old_timeout)
@@ -40,9 +40,9 @@ def _check_internet(timeout: float = 5.0) -> bool:
 def TNRS_core(
     data_json: Optional[str] = None,
     sources: Union[str, list] = "wcvp,wfo",
-    classification: str = "wfo",
+    classification: Optional[str] = "wfo",
     mode: str = "resolve",
-    matches: str = "best",
+    matches: Optional[str] = "best",
     accuracy: Optional[float] = None,
     url: str = "https://tnrsapi.xyz/tnrs_api.php",
 ) -> Optional[pd.DataFrame]:
@@ -202,7 +202,7 @@ def _call_with_retry(
             if result is not None and len(result) > 0:
                 return result
             print("  Query succeeded but returned empty result. Retrying...")
-        except Exception as e:
+        except (OSError, ValueError, KeyError, RuntimeError) as e:
             print(f"  TNRS query failed: {e}")
     return None
 
@@ -331,7 +331,9 @@ def TNRS_cached(
             )
             return None
 
-    return pd.concat(all_results, ignore_index=True)
+    return pd.concat(
+        [r for r in all_results if r is not None], ignore_index=True
+    )
 
 
 def TNRS(

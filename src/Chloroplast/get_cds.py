@@ -1,20 +1,22 @@
-from pathlib import Path
-from Bio import SeqIO
-from datetime import datetime
-import pandas as pd
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
 import multiprocessing
+import warnings
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime
+from pathlib import Path
+
+import pandas as pd
+from Bio import SeqIO
+
 from Chloroplast.PPA_80_CDS import PPA_80_CDS
 
-import warnings
 warnings.filterwarnings("ignore")
 
 
 
 
-_cds_list = None
-_alternative_name = None
+_cds_list: list[str] = []
+_alternative_name: dict[str, str] = {}
 
 
 def init_worker(cds_list, alternative_name):
@@ -72,7 +74,7 @@ def process_feature(seq_record, feature, df0_row, df1_row, sequences):
 
 
 def process_gb_file(args):
-    gb_file_name, in_path, out_path = args
+    gb_file_name, in_path, _out_path = args
     
     df0_row = {gene: 0 for gene in _cds_list}
     df0_row['cds_num'] = 0
@@ -91,7 +93,7 @@ def process_gb_file(args):
             if feature.type not in ("CDS", "rRNA"):
                 continue
             process_feature(seq_record, feature, df0_row, df1_row, sequences)
-    except Exception as e:
+    except (OSError, ValueError, KeyError, IndexError) as e:
         print(f"Error extracting: {e} - {gb_file_name}\n")
     
     df1_row["cds_num"] = str(df0_row["cds_num"])
@@ -117,8 +119,8 @@ def get_cds(in_path, out_path, threads=3):
     
     print(f"Start extracting CDS in {len(gb_file_list)} gb files...")
     
-    df0 = pd.DataFrame(0, index=[Path(x).stem for x in gb_file_list], columns=_cds_list+['cds_num'], dtype=int)
-    df1 = pd.DataFrame("", index=[Path(x).stem for x in gb_file_list], columns=_cds_list+['cds_num'], dtype=str)
+    df0 = pd.DataFrame(0, index=[Path(x).stem for x in gb_file_list], columns=[*_cds_list, 'cds_num'], dtype=int)
+    df1 = pd.DataFrame("", index=[Path(x).stem for x in gb_file_list], columns=[*_cds_list, 'cds_num'], dtype=str)
     
     threads = max(1, min(threads or multiprocessing.cpu_count(), len(gb_file_list)))
 
@@ -138,7 +140,7 @@ def get_cds(in_path, out_path, threads=3):
                 df1.loc[gb_name] = pd.Series(df1_row)
                 for gene, seq_list in sequences.items():
                     all_sequences[gene].extend(seq_list)
-            except Exception as e:
+            except (ValueError, KeyError, IndexError) as e:
                 print(f"Error collecting results for {gb_name}: {e}\n")
     
 
@@ -181,7 +183,7 @@ def get_cds(in_path, out_path, threads=3):
                 file_path.unlink()
                 deleted_files.append(str(file_path))
                 print(f"Deleted empty file: {file_path}")
-            except Exception as e:
+            except OSError as e:
                 print(f"Failed to delete {file_path}: {e}")
     
     print(f"\nOperation completed, deleted {len(deleted_files)} empty files")

@@ -80,7 +80,7 @@ def aggregate_marker_outputs(in_path, emit_log=None):
                 if len(parts) < 2:
                     continue
                 species = parts[1].strip()
-                fw.write(f">{species}\n{str(record.seq)}\n")
+                fw.write(f">{species}\n{record.seq!s}\n")
                 fc.write(f"{parts[0].strip()},{species}\n")
                 n_seqs += 1
 

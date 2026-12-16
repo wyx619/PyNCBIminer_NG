@@ -120,7 +120,7 @@ def cluster_queries(wd, ref_list=None):
                 df.to_csv(
                     Path(wd) / Path("hits_selected_clusters.txt"), index=False, sep="\t"
                 )
-        except Exception as result:
+        except (OSError, ValueError, KeyError, IndexError) as result:
             print(result)
 
     df1 = df.loc[index_list]
@@ -299,7 +299,7 @@ def my_mcl(wd, df, table):
         df2 = df1.iloc[index_list].sort_values(by="subject_acc.ver")
         return df2
 
-    except Exception as e:
+    except (OSError, ValueError, KeyError, IndexError) as e:
         print("MCL clustering failed: %s" % str(e))
         return None
 
@@ -433,7 +433,7 @@ def _valid_table(wd, table):
         return False
     try:
         return pd.read_table(path, sep="\t", engine="python").shape[0] > 0
-    except Exception:
+    except (OSError, ValueError, pd.errors.ParserError, pd.errors.EmptyDataError):
         return False
 
 

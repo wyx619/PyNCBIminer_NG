@@ -14,7 +14,7 @@ from nt_calculator import nt_Calculator
 
 try:
     DEVNULL = os.devnull
-except Exception:
+except (AttributeError, OSError):
     DEVNULL = "nul"
 
 if sys.stdout is None:
@@ -141,7 +141,7 @@ class Miner_filter:
                         shutil.rmtree(path)
                     else:
                         path.unlink()
-                except Exception:
+                except OSError:
                     pass
 
     def remove_exceptional_records(
@@ -785,7 +785,7 @@ class Miner_filter:
 
         completed = 0
         with ThreadPoolExecutor(
-            max_workers=min(total_taxa, 12, os.cpu_count())
+            max_workers=min(total_taxa, 12, os.cpu_count() or 1)
         ) as executor:
             futures = {
                 executor.submit(run_mafft_and_rename, taxon): taxon
@@ -811,7 +811,7 @@ class Miner_filter:
 
         completed = 0
         with ThreadPoolExecutor(
-            max_workers=min(total_taxa, 12, os.cpu_count())
+            max_workers=min(total_taxa, 12, os.cpu_count() or 1)
         ) as executor:
             futures = {
                 executor.submit(remove_insertion, taxon): taxon
@@ -1136,11 +1136,13 @@ class Miner_filter:
             if acc in keeping_list:
                 description_list = record.description.split("|")
                 accession = description_list[0].split(":")[0]
-                organism = list(
-                    df_records_info.loc[df_records_info["accession"] == accession][
-                        "organism"
-                    ]
-                )[0]
+                organism = next(
+                    iter(
+                        df_records_info.loc[
+                            df_records_info["accession"] == accession
+                        ]["organism"]
+                    )
+                )
                 organism = organism.replace(" ", "_")
 
                 description_list[1] = organism
@@ -1151,7 +1153,7 @@ class Miner_filter:
                 try:
                     record.description.encode("gbk")
                     keeping_records.append(record)
-                except Exception:
+                except UnicodeEncodeError:
                     f_err = open(name_error_log, "a")
                     msg = f"{accession}: 'gbk' can't encode description of {accession}"
                     f_err.write(msg)

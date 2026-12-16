@@ -370,7 +370,7 @@ def seq_check_download(
                 print(f"Time out, skipped {accession} after {max_retries} attempts.")
                 with open(Path(wd) / Path("bad_request_list.txt"), "a") as fw:
                     fw.write(accession + "\n")
-        except Exception as result:
+        except (OSError, RuntimeError, KeyError, IndexError, TypeError) as result:
             retry_count[accession] += 1
             if retry_count[accession] < max_retries:
                 print(
@@ -445,7 +445,7 @@ def seq_check_download_main(
                 "Download aborted."
             )
             return
-        except Exception as e:
+        except (OSError, ValueError, KeyError, pd.errors.ParserError, pd.errors.EmptyDataError) as e:
             print(
                 f"WARNING: Failed to deduplicate {seq_info_path.name}: {e}. "
                 "Download aborted."

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "PyNCBIminer-NG"
-version = "3.1.6"
+version = "3.1.7"
 description = "A user-friendly graphical interface software for efficient and precise retrieval of GenBank data"
 authors = [
     { name = "Ruijing Cheng" },{ name = "Yuxuan Wang" }
@@ -51,3 +51,24 @@ dev = [
 [[tool.uv.index]]
 url="https://mirrors.aliyun.com/pypi/simple/"
 default=true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+src = ["src"]
+extend-exclude = ["build", "dist", "installer_output", "PGA-NG", "mafft", "trimal", ".venv"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "BLE", "RUF"]
+# 项目注释/文档字符串使用中文标点，不检查全角歧义字符
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ty.src]
+include = ["src"]
+exclude = ["build", "dist", "installer_output", "PGA-NG", "mafft", "trimal", ".venv"]
+
+[tool.ty.terminal]
+output-format = "full"

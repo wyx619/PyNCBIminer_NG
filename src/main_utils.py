@@ -7,10 +7,8 @@ from qfluentwidgets import InfoBar, InfoBarPosition, MessageBox
 
 def get_resource_path(relative_path):
     import sys
-    try:
-        base_path = sys._MEIPASS
-    except AttributeError:
-        base_path = str(Path(__file__).parent)
+
+    base_path = getattr(sys, "_MEIPASS", str(Path(__file__).parent))
     return str(Path(base_path) / relative_path)
 
 
@@ -671,7 +669,9 @@ class BackendController(QObject):
 
     def set_marker_summary(self, retrieval_interface, state):
         is_checked = (
-            (state == Qt.Checked) if isinstance(state, Qt.CheckState) else (state == 2)
+            (state == Qt.CheckState.Checked)
+            if isinstance(state, Qt.CheckState)
+            else (state == 2)
         )
 
         retrieval_interface.entrez_qualifier.setEnabled(not is_checked)
@@ -686,7 +686,7 @@ class BackendController(QObject):
             is_checked = state
         else:
             is_checked = (
-                (state == Qt.Checked)
+                (state == Qt.CheckState.Checked)
                 if isinstance(state, Qt.CheckState)
                 else (state == 2)
             )
@@ -792,7 +792,7 @@ class BackendController(QObject):
                 try:
                     aggregate_marker_outputs(in_path, emit_log=emit_callback)
                     self.emit_log("Sequence aggregation completed.", "SUCCESS")
-                except Exception as e:
+                except (OSError, ValueError, KeyError, IndexError) as e:
                     self.emit_log(f"Sequence aggregation failed: {e}", "ERROR")
 
         thread = threading.Thread(target=run_filter_and_aggregate)
@@ -871,7 +871,7 @@ class BackendController(QObject):
                 )
             except FileNotFoundError as e:
                 self.emit_log(str(e), "WARNING")
-            except Exception as e:
+            except (OSError, ValueError, KeyError, IndexError, RuntimeError) as e:
                 self.emit_log(f"MAFFT failed: {e}", "ERROR")
             finally:
                 if tmp_out.exists():
@@ -958,7 +958,7 @@ class BackendController(QObject):
                     )
             except FileNotFoundError as e:
                 self.emit_log(str(e), "WARNING")
-            except Exception as e:
+            except (OSError, ValueError, KeyError, IndexError, RuntimeError) as e:
                 self.emit_log(f"trimAl failed: {e}", "ERROR")
 
         thread = threading.Thread(target=run_trimming_thread)
@@ -1277,7 +1277,7 @@ class BackendController(QObject):
                     f"Pre-filter: {n_kept}/{n_total} kept, {n_rejected} rejected by quality"
                 )
                 self.emit_log("Pre-filter completed successfully!", "SUCCESS")
-            except Exception as e:
+            except (OSError, ValueError, KeyError, IndexError) as e:
                 self.emit_log(f"Pre-filter failed: {e}", "WARNING")
 
         thread = threading.Thread(target=run_pf)
@@ -1326,7 +1326,7 @@ class BackendController(QObject):
                 self.emit_log(
                     "CDS extraction & filtering completed successfully!", "SUCCESS"
                 )
-            except Exception as e:
+            except (OSError, ValueError, KeyError, IndexError) as e:
                 self.emit_log(f"CDS extraction & filtering failed: {e}", "WARNING")
 
         thread = threading.Thread(target=run_pipeline)
@@ -1375,7 +1375,7 @@ class BackendController(QObject):
                     self.emit_log("CDS selection completed successfully!", "SUCCESS")
                 else:
                     self.emit_log("CDS selection skipped (no valid data)", "WARNING")
-            except Exception as e:
+            except (OSError, ValueError, KeyError, IndexError) as e:
                 self.emit_log(f"CDS selection failed: {e}", "WARNING")
 
         thread = threading.Thread(target=run_select)

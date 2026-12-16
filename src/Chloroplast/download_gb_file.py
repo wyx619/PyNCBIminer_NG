@@ -105,7 +105,7 @@ def download_gb_file(email, in_path, out_path, max_threads=None, batch_size=None
                     time.sleep(sleep_time)
                     continue
                 return acc, False, "Timeout"
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 error_msg = str(e)
                 if "429" in error_msg and attempt < retries - 1:
                     sleep_time = 5 * (attempt + 1)
@@ -137,7 +137,7 @@ def download_gb_file(email, in_path, out_path, max_threads=None, batch_size=None
                 else:
                     failed += 1
                     print(f"[FAILED] {acc}: {error}")
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 failed += 1
                 print(f"[ERROR] {acc}: {str(e)[:100]}")
 

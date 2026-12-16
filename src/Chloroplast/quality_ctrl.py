@@ -1,17 +1,21 @@
 # -*- coding = utf-8 -*-
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from pathlib import Path
-from Bio import SeqIO
-from datetime import datetime
-import pandas as pd
+import math
 import multiprocessing
+import warnings
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime
+from pathlib import Path
 
+import pandas as pd
+from Bio import SeqIO
 
 from Chloroplast.PPA_80_CDS import PPA_80_CDS
-import warnings
+
 warnings.filterwarnings("ignore")
+
+
 def process_single_file(file_path, out_folder_path, cds_threshold, ambig_threshold):
     """处理单个GB文件的辅助函数"""
     #print(f"Collect information of : {file_path.name}\n")
@@ -62,11 +66,11 @@ def process_single_file(file_path, out_folder_path, cds_threshold, ambig_thresho
                 record.description = f"{record.annotations.get('organism', '')}|{record.description}"
                 SeqIO.write([record], out_file, "fasta")
 
-            except Exception as e:
-                print(f"Error saving {file_path}: {str(e)}")
-                results["error"] = f"Save failed: {str(e)}"
-    except Exception as e:
-        print(f"Error parsing {file_path}: {str(e)}\n")
+            except (OSError, ValueError, TypeError) as e:
+                print(f"Error saving {file_path}: {e!s}")
+                results["error"] = f"Save failed: {e!s}"
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as e:
+        print(f"Error parsing {file_path}: {e!s}\n")
         results["error"] = str(e)
 
     return results, is_problematic
@@ -97,7 +101,6 @@ def generate_genome_report(
         #print(f"Cleared stale file: {stale.name}")
 
     all_results = []
-    import  math
     if threads is None:
         threads = min(math.ceil(multiprocessing.cpu_count() * 0.25), len(gb_files))
     else:

@@ -302,7 +302,7 @@ class nt_Calculator:
         ## STEP 1: transform data structure to numpy.array for convenience
         try:
             seq_array = np.array([record.seq for record in record_iter])
-        except Exception:
+        except (ValueError, TypeError):
             seq_array = np.array([list(record) for record in record_iter])
         seq_array = seq_array[:num_line]
 
@@ -331,7 +331,7 @@ class nt_Calculator:
         kmer_iter = list(product(base_list, repeat=k))
         kmer = list(map(lambda x: "".join(x), kmer_iter))  # product to list
         kmer_index = list(range(len(kmer)))  # index from 0 to 4^k-1
-        kmer_dict = dict([[kmer[i], kmer_index[i]] for i in range(len(kmer))])  # merge
+        kmer_dict = {kmer[i]: kmer_index[i] for i in range(len(kmer))}  # merge
         return kmer_dict
 
     def calculate_PI(
@@ -462,7 +462,7 @@ class nt_Calculator:
 
         try:
             return position_in_alignment
-        except Exception as e:
+        except UnboundLocalError as e:
             print("\n\n====================================")
             print(e)
             print(record)
@@ -502,24 +502,24 @@ class nt_Calculator:
         Y --> T C (pyrimidine)    V --> G C A
         K --> G T (keto)          N --> A G C T (any)
         """
-        base_count = {"A": 0, "C": 0, "G": 0, "T": 0, "-": 0}
-        base_dict = {
-            "A": [["A", 1]],
-            "C": [["C", 1]],
-            "G": [["G", 1]],
-            "T": [["T", 1]],
-            "R": [["G", 0.5], ["A", 0.5]],
-            "Y": [["T", 0.5], ["C", 0.5]],
-            "K": [["G", 0.5], ["T", 0.5]],
-            "M": [["A", 0.5], ["C", 0.5]],
-            "S": [["G", 0.5], ["C", 0.5]],
-            "W": [["A", 0.5], ["T", 0.5]],
-            "B": [["G", 0.33333], ["T", 0.33333], ["C", 0.33333]],
-            "D": [["G", 0.33333], ["A", 0.33333], ["T", 0.33333]],
-            "H": [["A", 0.33333], ["C", 0.33333], ["T", 0.33333]],
-            "V": [["G", 0.33333], ["C", 0.33333], ["A", 0.33333]],
-            "N": [["A", 0.25], ["C", 0.25], ["G", 0.25], ["T", 0.25]],
-            "-": [["-", 1]],
+        base_count: dict[str, float] = {"A": 0.0, "C": 0.0, "G": 0.0, "T": 0.0, "-": 0.0}
+        base_dict: dict[str, list[tuple[str, float]]] = {
+            "A": [("A", 1)],
+            "C": [("C", 1)],
+            "G": [("G", 1)],
+            "T": [("T", 1)],
+            "R": [("G", 0.5), ("A", 0.5)],
+            "Y": [("T", 0.5), ("C", 0.5)],
+            "K": [("G", 0.5), ("T", 0.5)],
+            "M": [("A", 0.5), ("C", 0.5)],
+            "S": [("G", 0.5), ("C", 0.5)],
+            "W": [("A", 0.5), ("T", 0.5)],
+            "B": [("G", 0.33333), ("T", 0.33333), ("C", 0.33333)],
+            "D": [("G", 0.33333), ("A", 0.33333), ("T", 0.33333)],
+            "H": [("A", 0.33333), ("C", 0.33333), ("T", 0.33333)],
+            "V": [("G", 0.33333), ("C", 0.33333), ("A", 0.33333)],
+            "N": [("A", 0.25), ("C", 0.25), ("G", 0.25), ("T", 0.25)],
+            "-": [("-", 1)],
             " ": [],
         }
 

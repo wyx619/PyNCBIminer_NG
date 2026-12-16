@@ -5,7 +5,6 @@ from pathlib import Path
 
 from Bio import SeqIO
 
-
 FASTA_SUFFIXES = {".fa", ".fas", ".fasta"}
 
 

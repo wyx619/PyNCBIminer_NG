@@ -1,8 +1,9 @@
-from pathlib import Path
-import pandas as pd
-from Bio import SeqIO, SeqRecord, AlignIO
-from Bio.Seq import Seq
 import traceback
+from pathlib import Path
+
+import pandas as pd
+from Bio import AlignIO, SeqIO, SeqRecord
+from Bio.Seq import Seq
 
 
 def check_inpath_validity(path):
@@ -63,7 +64,7 @@ def create_folder(path):
             return path
         else:
             return 0
-    except Exception:
+    except (OSError, ValueError, TypeError):
         return -1
 
 
@@ -144,8 +145,9 @@ def filter_by_length(in_path, out_path="./"):
                 taxon_name = record.description
             else:
                 taxon_name = record.description.split("|")[1]
-            longest_records.setdefault(taxon_name, SeqRecord.SeqRecord(""))
-            if len(record.seq) > len(longest_records[taxon_name].seq):
+            longest_records.setdefault(taxon_name, SeqRecord.SeqRecord(Seq("")))
+            current_seq = longest_records[taxon_name].seq
+            if current_seq is None or len(record.seq) > len(current_seq):
                 longest_records[taxon_name] = record
 
         # STEP 3: write a csv file to store the detailed information of kept records
@@ -225,7 +227,7 @@ def fas2phy(in_path, out_path="./"):
 
                 written_results.append([n_taxa, seq_len])
                 print(f"Phylip file written to {out_file}")
-        except Exception as e:
+        except (OSError, ValueError, IndexError, KeyError) as e:
             print(f"Error converting {in_file}: {e}")
 
     return written_results
@@ -290,7 +292,7 @@ def taxon_completion(in_path, out_path="./"):
                 print(f"Deduplicated {dup_count} duplicate(s) in {Path(in_file).name}")
         except IOError as e:
             print("Unable to copy file. %s" % e)
-        except Exception:
+        except (ValueError, TypeError, KeyError):
             print("Unexpected error:", traceback.format_exc())
 
     # STEP 3: append '-'s to the end of these copied files if a marker is not present
@@ -312,7 +314,7 @@ def taxon_completion(in_path, out_path="./"):
         elif recorded_length == 0:
             try:
                 (out_path / Path(in_file).name).unlink()
-            except Exception:
+            except OSError:
                 pass
             finally:
                 pass  # 原意是跳过本次循环，但 finally 中不能 continue，改为空语句

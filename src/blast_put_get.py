@@ -10,6 +10,8 @@ import numpy as np
 import pandas as pd
 from Bio import SeqIO
 
+from main_utils import get_query_accession
+
 
 def _urlopen_with_retry(request, max_retries=3, delay=5, timeout=None):
     """urlopen with retry on transient SSL/network errors."""
@@ -24,9 +26,6 @@ def _urlopen_with_retry(request, max_retries=3, delay=5, timeout=None):
                 time.sleep(delay)
             else:
                 raise
-
-
-from main_utils import get_query_accession
 
 
 def _parse_qblast_ref_page(handle):
@@ -131,6 +130,9 @@ def put_blast(
     Format the "Put" command, send search requests to NCBI, get RID and RTOE
     RTOE is probably 'Request Time of Execution' and RID would be 'Request Identifier'
     """
+    if queries_path is None:
+        raise ValueError("queries_path is required to submit BLAST queries")
+
     if (Path(wd) / Path(table)).exists():
         sum_table = pd.read_table(
             Path(wd) / Path(table), sep="\t", engine="python", dtype=str
@@ -218,7 +220,7 @@ def put_blast(
                     "Time out, try submitting Query %s again..."
                     % sum_table.loc[index, "ID"]
                 )
-            except Exception as result:
+            except (OSError, ValueError) as result:
                 print(result)
         indices = sum_table[sum_table["RID"] == ""].index
     print("All queries submitted!")
@@ -398,7 +400,7 @@ def get_blast(
                     "Time out, try contacting the server to get results for %s again..."
                     % sum_table.loc[index, "RID"]
                 )
-            except Exception as result:
+            except (OSError, ValueError, KeyError, IndexError) as result:
                 print(
                     "Error: %s, try contacting the server to get results for %s again..."
                     % (result, sum_table.loc[index, "RID"])

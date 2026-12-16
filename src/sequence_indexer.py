@@ -1,7 +1,8 @@
-from Bio.SeqRecord import SeqRecord
-from Bio.Seq import Seq
 import re
 from itertools import product
+
+from Bio.Seq import Seq
+from Bio.SeqRecord import SeqRecord
 
 
 class Sequence_indexer:
@@ -18,7 +19,7 @@ class Sequence_indexer:
         kmer_iter = list(product(base_list, repeat=k))
         kmer = list(map(lambda x: "".join(x), kmer_iter))  # product to list
         kmer_index = list(range(len(kmer)))  # index from 0 to 4^k-1
-        kmer_dict = dict([[kmer[i], kmer_index[i]] for i in range(len(kmer))])  # merge
+        kmer_dict = {kmer[i]: kmer_index[i] for i in range(len(kmer))}  # merge
         return kmer_dict
 
     def clean_record(self, record, keep=False):

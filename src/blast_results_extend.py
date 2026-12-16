@@ -1,12 +1,14 @@
+import shutil
+import tempfile
+from math import floor
 from nt import error
 from pathlib import Path
+
 import pandas as pd
-from math import floor
 from Bio import SeqIO
-from main_utils import get_query_accession
+
 from call_mafft2 import mafft
-import tempfile
-import shutil
+from main_utils import get_query_accession
 
 
 def add_all_queries2(wd):
@@ -14,7 +16,7 @@ def add_all_queries2(wd):
         "Aligning all reference sequences to calculate the missing length on the left and right side..."
     )
     ref_seq_path = Path(wd) / "parameters" / "ref_seq"
-    # 2. 使用 Path 对象的 .iterdir() 方法，并将结果转换为列表，只保留.fasta文件
+    # 2. 使用 Path 对象的 .iterdir() 方法，并将结果转换为列表，只保留.fasta文件  
     queries_file_list = sorted([f for f in ref_seq_path.iterdir() if f.suffix == ".fasta"])
     # todo: think about only 1 round of blast
     if len(queries_file_list) == 0:
@@ -39,7 +41,7 @@ def add_all_queries2(wd):
         )
         generated_msa = Path(wd) / Path("parameters") / Path("ref_msa") / Path("queries_1.fasta")
         if generated_msa.exists():
-            # 如果目标文件已存在，先删除再移动
+            # 如果目标文件已存在，先删除再移动  
             if msa_path.exists():
                 msa_path.unlink()
             shutil.move(str(generated_msa), str(msa_path))
@@ -110,8 +112,8 @@ def extend_hits(df, maxlen, qreflen, missing_left, missing_right):
 
     # todo: use 1.2 * max_ref_len as maxlen?
     # todo: is int faster than float?
-    # todo: extra 和 auto 的计算都是基于query，可以进行向量操作
-    # todo: subject正向和反向的情况筛选之后也可以批量进行？
+    # todo: extra 和 auto 的计算都是基于query，可以进行向量操作  
+    # todo: subject正向和反向的情况筛选之后也可以批量进行？  
     if maxlen - qreflen > 0:  # maxlen > qreflen
         df["extension_left"] = df["auto_extension_left"] + df["extra_extension_left"]
         df["extension_right"] = df["auto_extension_right"] + df["extra_extension_right"]
@@ -178,7 +180,7 @@ def calculate_missing_length(wd, ref_msa_file):
         print("Missing length information already exists in all_queries_info.txt")
         return
     
-    # 预先添加列，避免 KeyError
+    # 预先添加列，避免 KeyError  
     all_queries_info["Missing_left"] = 0
     all_queries_info["Missing_right"] = 0
     
@@ -187,7 +189,7 @@ def calculate_missing_length(wd, ref_msa_file):
             seq = seq_dict[key].seq.upper()
             left = [seq.find("A"), seq.find("T"), seq.find("C"), seq.find("G")]
             right = [seq.rfind("A"), seq.rfind("T"), seq.rfind("C"), seq.rfind("G")]
-            # 确保找到的不是 -1（未找到）
+            # 确保找到的不是 -1（未找到）  
             min_left = min([x for x in left if x >= 0]) if any(x >= 0 for x in left) else 0
             max_right = max([x for x in right if x >= 0]) if any(x >= 0 for x in right) else len(seq)
             all_queries_info.loc[key, "Missing_left"] = min_left
@@ -204,7 +206,7 @@ def calculate_missing_length(wd, ref_msa_file):
 def blast_results_extend_main(wd, max_len):
     ref_msa_file = add_all_queries2(wd)
     calculate_missing_length(wd, ref_msa_file)
-    # todo: "query_acc.ver"改成 ID？
+    # todo: "query_acc.ver"改成 ID？  
     blast_results = pd.read_table(
         Path(wd) / Path("results") / Path("blast_results.txt"),
         sep="\t",

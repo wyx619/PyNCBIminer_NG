@@ -39,7 +39,7 @@ def _resolve_same_path(p1, p2):
     """比较两个路径是否指向同一文件（忽略大小写），避免 cmd 重定向截断输入"""
     try:
         return str(Path(p1).resolve()).casefold() == str(Path(p2).resolve()).casefold()
-    except Exception:
+    except (OSError, RuntimeError, ValueError):
         return False
 
 

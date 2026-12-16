@@ -1,4 +1,3 @@
-# *-* coding:utf-8 *-*
 import shutil
 import threading
 import time
@@ -207,7 +206,7 @@ def _prepare_temp_folders(in_folder, fasta_files, pending_stems, emit_log):
 
 
 def _fix_annotated_files(ori_gb_folder, out_folder, temp_folder, num_pending, emit_log):
-    def fix_thread():
+    def fix_worker():
         annotated_files = list(out_folder.glob("*_reannotated.gb"))
 
         fixed_stems = {f.stem for f in ori_gb_folder.glob("*.gb.old")}
@@ -229,7 +228,7 @@ def _fix_annotated_files(ori_gb_folder, out_folder, temp_folder, num_pending, em
         shutil.rmtree(temp_folder, ignore_errors=True)
         emit_log(f"Annotation completed. {num_pending} genomes reannotated.", "SUCCESS")
 
-    fix_thread = threading.Thread(target=fix_thread)
+    fix_thread = threading.Thread(target=fix_worker)
     fix_thread.daemon = True
     fix_thread.start()
 
@@ -301,6 +300,6 @@ def fix_annotated_genbank(original_file, annotated_file, emit_log=None):
 
         #emit_log(f"Fixed: {original_file.name} (backed up to {old_file.name})", "INFO")
         return True
-    except Exception as e:
-        emit_log(f"Error processing {annotated_file.name}: {str(e)}", "WARNING")
+    except (OSError, IndexError, ValueError) as e:
+        emit_log(f"Error processing {annotated_file.name}: {e!s}", "WARNING")
         return False

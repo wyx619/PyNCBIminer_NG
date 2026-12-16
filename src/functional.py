@@ -1,7 +1,8 @@
-from pathlib import Path
-import time
 import subprocess
 import sys
+import time
+from pathlib import Path
+
 
 def check_inpath_validity(path):
     """check if an input path is valid (an existing path except shortcuts and .result files)
@@ -59,7 +60,7 @@ def create_folder(path):
             return path
         else:
             return 0
-    except Exception:
+    except (OSError, ValueError, TypeError):
         return -1
 
 
@@ -94,9 +95,9 @@ def get_file_handles(in_path):
         # substep 2 : if an element is a folder, get files directly in the folder
         else:  # is a folder
             file_handles += [
-                str(file_path_obj / file)
+                str(file)
                 for file in file_path_obj.iterdir()
-                if ((file_path_obj / file).is_file() and not file.endswith(".lnk"))
+                if file.is_file() and not file.name.endswith(".lnk")
             ]  # exclude shortcut
 
     # STEP 3: replace reverse slash, remove duplicates and sort
@@ -297,7 +298,8 @@ def run_command(command, shell=True, capture_output=False):
 def my_concatenation(in_path, out_path, emit_log):
     from datetime import datetime
     from pathlib import Path
-    from format_wizard import taxon_completion, concat, fas2phy
+
+    from format_wizard import concat, fas2phy, taxon_completion
 
     t0 = datetime.now()
     out_path_obj = Path(out_path)
