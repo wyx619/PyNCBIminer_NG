@@ -65,6 +65,8 @@ flowchart TD
 | `KEYWORDS` contains `UNVERIFIED` | Reject → rename to`.unusable`  |
 | `ORGANISM` contains `sp.`        | Reject (ambiguous identification) |
 | `ORGANISM` contains `x`          | Reject (hybrid)                   |
+| `DEFINITION` contains `shotgun` and neither `chloroplast` nor `plastid` | Reject → rename to`.unusable` |
+| `DEFINITION` contains `unplaced-scaffold` and neither `chloroplast` nor `plastid` | Reject → rename to`.unusable` |
 
 **Retention strategy**: For each taxon, retain at most `keep_latest` (default: 3) genomes, prioritized by:
 

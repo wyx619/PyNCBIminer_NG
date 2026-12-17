@@ -2559,6 +2559,7 @@ class MainWindow(FluentWindow):
 
 if __name__ == "__main__":
     import ctypes
+    import signal
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('PyNCBIminer-NG')
 
     QApplication.setHighDpiScaleFactorRoundingPolicy(
@@ -2573,4 +2574,7 @@ if __name__ == "__main__":
 
     w = MainWindow()
     w.show()
+
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+
     sys.exit(app.exec())

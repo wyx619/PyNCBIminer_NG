@@ -12,10 +12,21 @@ def extract_meta(gb_file_path, species_level=False):
     accession = None
     organism = None
     taxon = None
+    definition = None
     reject_reason = None
+    in_definition = False
 
     with open(gb_file_path, "r") as f:
         for line in f:
+            if line.startswith("DEFINITION"):
+                definition = line[len("DEFINITION"):].strip()
+                in_definition = True
+                continue
+            if in_definition:
+                if line.startswith(" " * 12):
+                    definition = f"{definition} {line.strip()}".strip()
+                    continue
+                in_definition = False
             if line.startswith("ACCESSION") and accession is None:
                 accession = line.strip().split()[1]
             elif line.startswith("KEYWORDS"):
@@ -29,13 +40,21 @@ def extract_meta(gb_file_path, species_level=False):
                     break
                 if " x " in organism:
                     reject_reason = f"hybrid: {organism}"
-                    break                
+                    break
                 if species_level:
                     taxon = " ".join(organism.split()[:2])
                 else:
                     taxon = organism
             if accession and organism and taxon is not None:
                 break
+
+    if reject_reason is None and definition:
+        definition_lower = definition.lower()
+        if "chloroplast" not in definition_lower and "plastid" not in definition_lower:
+            if "shotgun" in definition_lower:
+                reject_reason = f"shotgun: {definition}"
+            elif "unplaced-scaffold" in definition_lower:
+                reject_reason = f"unplaced-scaffold: {definition}"
 
     if reject_reason:
         gb_file_path.replace(gb_file_path.with_suffix(".unusable"))

@@ -104,6 +104,22 @@ def _source_feature(target: TargetSequence, length: int) -> SeqFeature:
     )
 
 
+GENBANK_LOCUS_NAME_LIMIT = 16
+
+
+def _genbank_locus_name(value: str | None, fallback: str) -> str:
+    """Return a LOCUS-safe name no longer than the GenBank 16-column field.
+
+    Biopython stretches the LOCUS line (moving later fields out of their usual
+    positions) when the locus name plus the sequence length no longer fit the
+    fixed-width header.  Keeping the name bounded avoids that warning and keeps
+    the emitted header in the standard layout.
+    """
+    source = (value or "").strip() or fallback
+    compact = "_".join(source.split())
+    return compact[:GENBANK_LOCUS_NAME_LIMIT] or "sequence"
+
+
 def reconstruct_record(
     target: TargetSequence,
     matches: list[MatchedFeature],
@@ -116,7 +132,7 @@ def reconstruct_record(
     record = SeqRecord(
         target.sequence,
         id=target.record.id,
-        name=target.record.name,
+        name=_genbank_locus_name(target.record.name, target.record.id or ""),
         description=target.record.description,
     )
     record.annotations = dict(target.record.annotations)
