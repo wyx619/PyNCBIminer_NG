@@ -11,11 +11,6 @@ warnings.filterwarnings('ignore', message='.*Matplotlib not present.*')
 a = Analysis(
     [str(project_root / "src" / "Main_Fluent.py")],
     pathex=[str(project_root), str(project_root / "src")],
-    binaries=[
-        (str(project_root / "blast" / "blastn.exe"), "blast"),
-        (str(project_root / "blast" / "tblastn.exe"), "blast"),
-        (str(project_root / "blast" / "makeblastdb.exe"), "blast"),
-    ],
     datas=[
         (str(project_root / "src" / "icons"), "icons"),
         (str(project_root / "src" / "blast_parameters"), "blast_parameters"),
